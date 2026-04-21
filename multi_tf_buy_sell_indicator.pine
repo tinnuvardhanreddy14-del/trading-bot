@@ -1,0 +1,48 @@
+//@version=5
+indicator("5m / 15m Buy-Sell Signal", overlay=true, max_labels_count=500)
+
+// === Inputs ===
+fastLen = input.int(9, "Fast EMA Length", minval=1)
+slowLen = input.int(21, "Slow EMA Length", minval=1)
+rsiLen = input.int(14, "RSI Length", minval=2)
+rsiBuy = input.int(55, "RSI Buy Threshold", minval=1, maxval=99)
+rsiSell = input.int(45, "RSI Sell Threshold", minval=1, maxval=99)
+useTrendFilter = input.bool(true, "Use 1H Trend Filter")
+trendLen = input.int(50, "1H Trend EMA Length", minval=1)
+showBackground = input.bool(true, "Highlight Allowed Timeframes")
+
+// === Timeframe guard ===
+isAllowedTf = timeframe.isminutes and (timeframe.multiplier == 5 or timeframe.multiplier == 15)
+
+// === Core calculations ===
+fastEMA = ta.ema(close, fastLen)
+slowEMA = ta.ema(close, slowLen)
+rsiValue = ta.rsi(close, rsiLen)
+
+// 1H trend filter for cleaner signals
+htfClose = request.security(syminfo.tickerid, "60", close, barmerge.gaps_off, barmerge.lookahead_off)
+htfEMA = request.security(syminfo.tickerid, "60", ta.ema(close, trendLen), barmerge.gaps_off, barmerge.lookahead_off)
+trendBull = htfClose > htfEMA
+trendBear = htfClose < htfEMA
+
+baseBuy = ta.crossover(fastEMA, slowEMA) and rsiValue > rsiBuy
+baseSell = ta.crossunder(fastEMA, slowEMA) and rsiValue < rsiSell
+
+buySignal = isAllowedTf and baseBuy and (not useTrendFilter or trendBull)
+sellSignal = isAllowedTf and baseSell and (not useTrendFilter or trendBear)
+
+// === Plotting ===
+plot(fastEMA, "Fast EMA", color=color.new(color.teal, 0), linewidth=2)
+plot(slowEMA, "Slow EMA", color=color.new(color.orange, 0), linewidth=2)
+
+plotshape(buySignal, title="BUY", text="BUY", style=shape.labelup, location=location.belowbar, color=color.new(color.lime, 0), textcolor=color.black, size=size.tiny)
+plotshape(sellSignal, title="SELL", text="SELL", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0), textcolor=color.white, size=size.tiny)
+
+bgColor = showBackground ? (isAllowedTf ? color.new(color.green, 92) : color.new(color.red, 92)) : na
+bgcolor(bgColor)
+
+if not isAllowedTf and barstate.islast
+    label.new(bar_index, high, "Switch to 5m or 15m chart", style=label.style_label_down, textcolor=color.white, color=color.new(color.red, 0))
+
+alertcondition(buySignal, title="Buy Signal (5m/15m)", message="BUY signal on {{ticker}} {{interval}}")
+alertcondition(sellSignal, title="Sell Signal (5m/15m)", message="SELL signal on {{ticker}} {{interval}}")
